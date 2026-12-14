@@ -6,7 +6,8 @@
 
 import { TILE, COLS, ROWS } from './classes-and-enemies.js';
 import { createBattle, activeUnit, actionMove, actionAttack, actionAttackCrate,
-  actionAbility, actionOverwatch, actionDefend, endActivation } from './battle-state.js';
+  actionAbility, actionOverwatch, actionDefend, endActivation,
+  canRewind, actionRewind } from './battle-state.js';
 import { reachableTiles, tilesInRadius } from './pathfinding.js';
 import { key, manhattan, unitAt, tileAt } from './terrain-and-sight.js';
 import { previewAttack, enemiesInRange } from './combat-preview.js';
@@ -15,7 +16,8 @@ import { runAiActivation, nextEnemyIntent } from './enemy-ai.js';
 import { drawBoard } from './render-board.js';
 import { drawUnits } from './render-units.js';
 import { renderTopBar, renderTurnStrip, renderUnitCard, renderActions,
-  renderPreview, renderIntent, renderLog, showBanner, overlayHtml } from './render-hud.js';
+  renderPreview, renderIntent, renderLog, showBanner, showRewindBanner,
+  overlayHtml } from './render-hud.js';
 import { Effects, AudioSynth } from './effects-and-audio.js';
 import { attachInput } from './input-controls.js';
 import { SHOT_SETUP, stageShot } from './shot-staging.js';
@@ -111,6 +113,12 @@ function buildActions() {
   actions.push({ id: 'defend', name: 'Defend', hotkey: 'D',
     desc: 'Gain 8 shield until it is chewed through.',
     disabled: !mine || ap <= 0, selected: false });
+  actions.push({ id: 'rewind', wide: true,
+    name: '⏪ REWIND THE ROUND ×' + state.rewindCharges, hotkey: 'R',
+    desc: state.rewindCharges > 0
+      ? 'Undo this whole round — every move, shot, and death. Once per mission, so spend it like it matters.'
+      : 'Spent. The rest of this mission is played for keeps.',
+    disabled: !mine || !canRewind(state), selected: false });
   return actions;
 }
 
@@ -145,8 +153,34 @@ function onAction(id) {
     if (actionOverwatch(state, unit)) { afterPlayerAction(); return; }
   } else if (id === 'defend') {
     if (actionDefend(state, unit)) { afterPlayerAction(); return; }
+  } else if (id === 'rewind') {
+    doRewind();
+    return;
   }
   refresh();
+}
+
+function doRewind() {
+  if (!actionRewind(state)) return;
+  clearTimeout(aiTimer);
+  ui.mode = 'move';
+  ui.hover = null;
+  ui.hoverUnit = null;
+  lastActiveId = null;
+  intentCache = { version: -1, intent: null };
+  effects.floaters = [];
+  effects.particles = [];
+  effects.projectiles = [];
+  const unit = activeUnit(state);
+  if (unit) {
+    effects.ring(unit.x, unit.y, '#b79cff');
+    effects.floater(unit.x, unit.y, '⏪ REWOUND', '#d9c8ff', true);
+  }
+  audio.play('select');
+  consumeFx();
+  showRewindBanner(state.round);
+  refresh();
+  scheduleAi();
 }
 
 // ---- targeting --------------------------------------------------------
@@ -335,7 +369,8 @@ function showOverlay(kind) {
     btn.addEventListener('click', () => {
       const act = btn.dataset.act;
       const arg = btn.dataset.arg;
-      if (act === 'start') { hideOverlay(); refresh(); scheduleAi(); }
+      if (act === 'rewind') { hideOverlay(); doRewind(); }
+      else if (act === 'start') { hideOverlay(); refresh(); scheduleAi(); }
       else if (act === 'diff') { newBattle(missionIndex, arg, seed); showOverlay('intro'); }
       else if (act === 'mission') { newBattle(parseInt(arg, 10), difficultyId, seed); showOverlay('intro'); }
       else if (act === 'next') { hideOverlay(); newBattle(missionIndex + 1, difficultyId, seed + 1); showOverlay('intro'); }
@@ -559,6 +594,7 @@ if (params.get('sim')) {
   stageShot(shot, state, ui, effects, campaign);
   state.fx = [];
   refresh();
+  if (shot === 1) showRewindBanner(state.round, true);
   if (state.phase === 'victory') showOverlay('victory');
 } else {
   newBattle(missionIndex, difficultyId, seed);

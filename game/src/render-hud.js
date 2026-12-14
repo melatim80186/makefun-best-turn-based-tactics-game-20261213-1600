@@ -5,7 +5,8 @@
 // is sized to stay legible when a screenshot shrinks to 768 wide.
 
 import { STATUS_INFO } from './classes-and-enemies.js';
-import { activeUnit, upcomingUnits, battleRating, accuracy } from './battle-state.js';
+import { activeUnit, upcomingUnits, battleRating, accuracy,
+  canRewind } from './battle-state.js';
 import { drawFigure } from './render-units.js';
 
 const $ = id => document.getElementById(id);
@@ -27,6 +28,11 @@ export function renderTopBar(state, campaign) {
   $('objective-text').textContent = objective;
   $('round-num').textContent = state.round;
   $('diff-name').textContent = state.diff.name;
+  const rewindChip = $('rewind-num');
+  if (rewindChip) {
+    rewindChip.textContent = '⏪ ×' + state.rewindCharges;
+    rewindChip.parentElement.classList.toggle('spent', state.rewindCharges <= 0);
+  }
   $('campaign-pips').innerHTML = [0, 1, 2, 3, 4].map(i => {
     const cls = campaign.cleared[i] ? 'done' : i === state.missionIndex ? 'current' : '';
     return '<div class="pip ' + cls + '">' + (i + 1) + '</div>';
@@ -55,6 +61,16 @@ export function showBanner(unit) {
   banner.className = 'show' + (unit.side === 'reef' ? ' reef' : '');
   clearTimeout(showBanner.timer);
   showBanner.timer = setTimeout(() => { banner.className = ''; }, 1500);
+}
+
+export function showRewindBanner(round, hold) {
+  const banner = $('banner');
+  banner.textContent = '⏪ REWOUND — Round ' + round + ' begins again';
+  banner.className = 'show rewind';
+  clearTimeout(showBanner.timer);
+  if (!hold) {
+    showBanner.timer = setTimeout(() => { banner.className = ''; }, 2200);
+  }
 }
 
 function statusTags(unit) {
@@ -107,7 +123,8 @@ export function renderActions(actions, onAction) {
   box.innerHTML = '';
   for (const action of actions) {
     const btn = document.createElement('button');
-    btn.className = 'action-btn' + (action.selected ? ' sel' : '');
+    btn.className = 'action-btn' + (action.selected ? ' sel' : '')
+      + (action.wide ? ' wide rewind-btn' : '');
     btn.disabled = !!action.disabled;
     btn.innerHTML = '<div class="ab-name"><span>' + esc(action.name)
       + (action.cooldown ? ' <span class="ab-cd">CD ' + action.cooldown + '</span>' : '')
@@ -178,8 +195,11 @@ export function overlayHtml(kind, state, campaign, difficultyId) {
       + (i === state.missionIndex ? 'sel' : '') + '">Mission ' + (i + 1)
       + '<small>' + ['Rout', 'Seize', 'Hold', 'Protect', 'Boss'][i]
       + (campaign.cleared[i] ? ' · cleared' : '') + '</small></button>').join('');
-    return '<div class="overlay-card"><h2>GLASSHARBOR TACTICS</h2>'
+    return '<div class="overlay-card"><h2>GLASSHARBOR TACTICS — REWIND THE REEF</h2>'
       + '<h1>Mission ' + m.id + ': ' + esc(m.title) + '</h1>'
+      + '<p class="hook-line">Every enemy telegraphs its next move. '
+      + 'You hold <b>one rewind</b>: undo a whole round, death included — '
+      + 'once per mission, so spend it like it matters.</p>'
       + '<p>' + esc(m.briefing) + '</p>'
       + '<p><b>Objective:</b> ' + esc(m.objective) + '</p>'
       + '<div class="mission-grid">' + missionBtns + '</div>'
@@ -209,6 +229,9 @@ export function overlayHtml(kind, state, campaign, difficultyId) {
       + '</div>'
       + '<div style="display:flex;gap:6px;justify-content:center">' + pips + '</div>'
       + '<div class="btn-row">'
+      + (!won && canRewind(state)
+          ? '<button class="big-btn rewind-big" data-act="rewind">'
+            + '⏪ REWIND THIS ROUND</button>' : '')
       + (won && state.missionIndex < 4
           ? '<button class="big-btn" data-act="next">NEXT MISSION</button>'
           : won ? '<button class="big-btn" data-act="menu">CAMPAIGN COMPLETE</button>' : '')
@@ -232,9 +255,13 @@ export function overlayHtml(kind, state, campaign, difficultyId) {
       + 'strikes back at half damage. The preview warns you first.</p>'
       + '<p><b>Enemy intent.</b> The dashed red line and panel show the next '
       + 'reef unit\'s real plan. Move the target, break line of sight, or kill it first.</p>'
+      + '<p><b>⏪ Rewind.</b> Once per mission, undo the entire current round — '
+      + 'moves, shots, statuses, even a death or a smashed cart. The dice rewind '
+      + 'too, so replay the round differently or the same shots land the same way. '
+      + 'Burn it early and every later round is for keeps.</p>'
       + '<p><b>Status.</b> Burn, stun (−1 AP), shield, marked, slowed. '
       + 'Juno\'s Mend Tide cleanses them all.</p>'
-      + '<p><b>Keys.</b> Click move/attack · 1-5 actions · O overwatch · D defend · '
+      + '<p><b>Keys.</b> Click move/attack · 1-5 actions · O overwatch · D defend · R rewind · '
       + 'Space end · Arrows/WASD cursor · Enter confirm · Tab cycle targets · Esc cancel · M mute.</p>'
       + '</div><div class="btn-row"><button class="big-btn" data-act="close-help">BACK TO BATTLE</button></div></div>';
   }

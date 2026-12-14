@@ -1,4 +1,10 @@
-# Glassharbor Tactics
+# Rewind the Reef — Glassharbor Tactics
+
+**Undo one whole round per mission, death included.** Every enemy
+telegraphs its next move; you hold a single rewind charge. Burn it to
+erase a round where your warden died, the cart smashed, or the lethal
+shot whiffed — the dice rewind too, so replay it differently. Spend it
+early and every later round is played for keeps.
 
 [![make.fun bounty](https://make.fun/badge/best-turn-based-tactics-game-20261213-1600.svg)](https://make.fun/bounty/best-turn-based-tactics-game-20261213-1600)
 [![rank](https://make.fun/badge/best-turn-based-tactics-game-20261213-1600/melatim80186/makefun-best-turn-based-tactics-game-20261213-1600/rank.svg)](https://make.fun/bounty/best-turn-based-tactics-game-20261213-1600)
@@ -11,7 +17,7 @@ order with 2 action points; cover, height, flanking, overwatch,
 counterattacks, status effects, and a telegraphed enemy plan make every
 activation a real decision.
 
-![Cover screenshot](screenshots/1-cover-gantry-preview.jpg)
+![Cover screenshot](screenshots/1-cover-rewind.jpg)
 
 ## How to play
 
@@ -31,12 +37,16 @@ actual plan — move the target, break line of sight, or kill it first.
 
 - Mouse: click a blue tile to move, click a red-ringed enemy to attack,
   hover for previews, right-click / Esc cancels targeting.
-- Keys: `1`-`5` actions, `O` overwatch, `D` defend, `Space` end
+- Keys: `1`-`5` actions, `O` overwatch, `D` defend, `R` rewind the
+  round (once per mission), `Space` end
   activation, arrows/WASD move the cursor, `Enter` confirm at cursor,
   `Tab` cycle attackable targets, `H` help, `M` mute.
 
 ## Features
 
+- **⏪ One rewind per mission**: a full round snapshot (positions, HP,
+  statuses, crates, cooldowns, log, and RNG state) restored on demand,
+  even from the defeat screen. The decision is when to burn it.
 - **5 campaign missions** with different objectives: rout, seize and
   hold the beacon against a turn limit, survive 6 rounds of waves,
   protect the lantern cart, and a boss finale. Mission select,

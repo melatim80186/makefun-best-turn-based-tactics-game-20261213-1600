@@ -40,6 +40,7 @@ export function attachInput(canvas, handlers) {
     else if (k === 'escape') handlers.onCancel();
     else if (k === 'o') handlers.onAction('overwatch');
     else if (k === 'd') handlers.onAction('defend');
+    else if (k === 'r') handlers.onAction('rewind');
     else if (k === 'h') handlers.onHelp();
     else if (k === 'm') handlers.onMute();
     else if (['1', '2', '3', '4', '5'].includes(k)) handlers.onAction('slot' + k);

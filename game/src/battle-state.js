@@ -1,4 +1,5 @@
-// Glassharbor Tactics — battle state and the turn engine.
+// Glassharbor Tactics: REWIND THE REEF — battle state and turn engine.
+// One rewind charge per mission undoes a whole round, death included.
 // Individual initiative: every fighter activates in speed order, two
 // action points each, move and act in any order. This module owns AP,
 // overwatch reactions, objectives, waves, and win/lose checks. The UI
@@ -16,12 +17,17 @@ import { freshStatus, tickStatuses, movePointsFor, executeAbility } from './abil
 // simulations reproduce exactly from a seed.
 export function makeRng(seed) {
   let a = (seed >>> 0) || 1;
-  return function rng() {
+  const rng = function rng() {
     a |= 0; a = (a + 0x6D2B79F5) | 0;
     let t = Math.imul(a ^ (a >>> 15), 1 | a);
     t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
     return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
   };
+  // The rewind snapshot must restore the dice too, or a rewound round
+  // would silently reroll every shot the player already saw.
+  rng.getState = () => a;
+  rng.setState = value => { a = value | 0; };
+  return rng;
 }
 
 let nextId = 1;
@@ -58,6 +64,9 @@ export function createBattle(missionIndex, difficultyId, seed) {
     stats: { shots: 0, hits: 0, damage: 0, crewLost: 0, activations: 0 },
     beaconHold: null, bossSummoned: [false, false], wavesSpawned: {},
     cart: null,
+    // REWIND THE REEF: one charge per mission undoes the whole round.
+    rewindCharges: 1, rewindPoint: null, snapshotRound: 0,
+    actionsThisRound: 0, rewindsUsed: 0,
   };
   state.log = (text, cls) => {
     state.logLines.push({ text, cls: cls || '' });
@@ -110,7 +119,63 @@ export function upcomingUnits(state, count) {
   return out;
 }
 
+// ---- rewind -----------------------------------------------------------
+// At the first activation of every round the whole battle is frozen.
+// Spending the mission's single rewind charge restores that freeze:
+// positions, hit points, statuses, crates, cooldowns, the combat log,
+// and the dice themselves. A round that killed your warden, smashed
+// the cart, or whiffed the lethal shot simply has not happened yet —
+// but the charge is gone, so every later round is played for keeps.
+function takeRewindPoint(state) {
+  state.snapshotRound = state.round;
+  state.actionsThisRound = 0;
+  state.rewindPoint = structuredClone({
+    units: state.units, crates: state.crates, order: state.order,
+    turnIdx: state.turnIdx, round: state.round, stats: state.stats,
+    beaconHold: state.beaconHold, bossSummoned: state.bossSummoned,
+    wavesSpawned: state.wavesSpawned, logLines: state.logLines,
+    rngState: state.rng.getState(),
+  });
+}
+
+export function canRewind(state) {
+  return state.rewindCharges > 0 && state.rewindPoint !== null
+    && state.actionsThisRound > 0 && state.phase !== 'victory';
+}
+
+export function actionRewind(state) {
+  if (!canRewind(state)) return false;
+  const point = structuredClone(state.rewindPoint);
+  state.rewindCharges--;
+  state.rewindsUsed++;
+  state.units = point.units;
+  state.crates = point.crates;
+  state.order = point.order;
+  state.turnIdx = point.turnIdx;
+  state.round = point.round;
+  state.stats = point.stats;
+  state.beaconHold = point.beaconHold;
+  state.bossSummoned = point.bossSummoned;
+  state.wavesSpawned = point.wavesSpawned;
+  state.logLines = point.logLines;
+  state.cart = state.units.find(u => u.kind === 'cart') || null;
+  state.rng.setState(point.rngState);
+  state.phase = 'battle';
+  state.endReason = null;
+  state.fx = [];
+  state.actionsThisRound = 0;
+  state.log('REWIND — the tide runs backward. Round ' + state.round
+    + ' begins again, and the reef remembers nothing.', 'good');
+  state.emit('rewind', { round: state.round });
+  state.version++;
+  beginActivation(state);
+  return true;
+}
+
 function beginActivation(state, first) {
+  if (state.phase === 'battle' && state.snapshotRound !== state.round) {
+    takeRewindPoint(state);
+  }
   let guard = 0;
   while (state.phase === 'battle' && guard++ < 200) {
     const unit = activeUnit(state);
@@ -205,6 +270,7 @@ export function actionMove(state, unit, destX, destY) {
   const dest = reach.get(key(destX, destY));
   if (!dest) return false;
   if (usingDash) unit.dashPoints = 0; else unit.ap--;
+  state.actionsThisRound++;
   state.emit('move', { unit, path: dest.path });
   const watchers = state.units.filter(u => u.alive && u.side !== unit.side
     && u.status.overwatch > 0 && u.kind !== 'cart');
@@ -241,6 +307,7 @@ export function actionAttack(state, unit, target) {
   const pv = previewAttack(state, unit, target);
   if (pv.blocked) return false;
   unit.ap--;
+  state.actionsThisRound++;
   resolveAttack(state, unit, target);
   state.version++;
   checkBossSummons(state);
@@ -252,6 +319,7 @@ export function actionAttackCrate(state, unit, x, y) {
   if (unit.ap <= 0) return false;
   if (manhattan(unit, { x, y }) > unit.def.range[1]) return false;
   unit.ap--;
+  state.actionsThisRound++;
   attackCrate(state, unit, x, y);
   state.version++;
   checkEnd(state);
@@ -264,6 +332,7 @@ export function actionAbility(state, unit, which, target) {
   if (!ability) return false;
   if (which === 2 ? unit.ability2Cd > 0 : unit.abilityCd > 0) return false;
   unit.ap--;
+  state.actionsThisRound++;
   if (which === 2) unit.ability2Cd = ability.cooldown + 1;
   else unit.abilityCd = ability.cooldown + 1;
   executeAbility(state, unit, ability, target);
@@ -276,6 +345,7 @@ export function actionAbility(state, unit, which, target) {
 export function actionOverwatch(state, unit) {
   if (unit.ap <= 0 || unit.def.range[1] < 2) return false;
   unit.ap--;
+  state.actionsThisRound++;
   unit.status.overwatch = 1;
   state.log(unit.name + ' settles into overwatch.', unit.side === 'crew' ? 'good' : 'bad');
   state.version++;
@@ -285,6 +355,7 @@ export function actionOverwatch(state, unit) {
 export function actionDefend(state, unit) {
   if (unit.ap <= 0) return false;
   unit.ap--;
+  state.actionsThisRound++;
   unit.status.shield += 8;
   state.log(unit.name + ' defends (+8 shield).', unit.side === 'crew' ? 'good' : 'bad');
   state.version++;

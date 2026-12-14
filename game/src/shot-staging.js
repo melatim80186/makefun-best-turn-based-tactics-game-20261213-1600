@@ -62,11 +62,14 @@ export function stageShot(n, state, ui, effects, campaign) {
     place(byKind(state, 'wraith'), 6, 5, 17);
     place(byKind(state, 'acolyte'), 11, 7, 21);
     state.round = 3;
+    state.rewindCharges = 1;
+    state.actionsThisRound = 4;
     makeActive(state, mira);
     ui.mode = 'move';
     ui.hover = { x: 8, y: 3 };
     ui.hoverUnit = huskA;
     setLog(state, [
+      ['⏪ Rewind ready — undo this whole round, once.', 'sys'],
       ['Bram defends (+8 shield).', 'good'],
       ['Acid Spitter misses Sella (60% — the kelp grove swallowed the shot).', 'good'],
       ['Ves slips through the mist — dash ready, next hit focused.', 'good'],

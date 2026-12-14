@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Glassharbor Tactics</title>
+<title>Rewind the Reef — Glassharbor Tactics</title>
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
@@ -19,6 +19,7 @@
     </div>
     <div id="top-stats">
       <div class="top-stat"><label>ROUND</label><strong id="round-num">1</strong></div>
+      <div class="top-stat rewind-stat"><label>REWIND</label><strong id="rewind-num">⏪ ×1</strong></div>
       <div class="top-stat"><label>DIFFICULTY</label><strong id="diff-name">Standard</strong></div>
       <div class="top-stat"><label>CAMPAIGN</label><div id="campaign-pips"></div></div>
       <button id="mute-btn" class="small-btn" title="Mute (M)">SOUND ON</button>
@@ -46,7 +47,7 @@
       <button id="end-btn">END ACTIVATION <span>SPACE</span></button>
     </aside>
   </main>
-  <footer id="hint-line">Click a blue tile to move · click a ringed enemy to attack · hover for damage preview · 1-5 actions · O overwatch · D defend · Esc cancel · H help</footer>
+  <footer id="hint-line">Click a blue tile to move · click a ringed enemy to attack · hover for damage preview · 1-5 actions · O overwatch · D defend · <b>R rewind the round (once per mission)</b> · Esc cancel · H help</footer>
 </div>
 <div id="sim-output" class="hidden"></div>
 <script type="module" src="src/main.js"></script>
